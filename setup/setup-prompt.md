@@ -11,13 +11,13 @@
 3. Starts the application and confirms it is running.
 
 You work **solo** on your own fork — there are no shared team-a/b/c/d repositories.
-No self-hosted runner is required. Merge to `main` on your fork runs the shared CI **build** job on GitLab/GitHub hosted runners.
+No self-hosted runner is required. Merge to `main` on your fork runs the shared CI **build** job on GitHub-hosted runners (GitHub Actions).
 
 ---
 
 ## Prerequisites (complete before running)
 
-- [ ] You have a GitLab account and can access the base WorkshopHub repository (trainer will share the URL).
+- [ ] You have a GitHub account and can access the base WorkshopHub repository (trainer will share the URL).
 - [ ] [Optional] All required tools are installed (Node.js, pnpm, Docker, Docker Compose, make) — see **Step 0** below.
 
 ---
@@ -51,31 +51,33 @@ After the script completes, open a new terminal so all tools are on your PATH.
 
 ### Step 1: Fork the base repository and clone your fork
 
-Confirm your SSH key is added to your GitLab account:
+Confirm your SSH key is added to your GitHub account:
 
 1. Check whether you already have a key: `ls ~/.ssh/id_ed25519.pub` (or `id_rsa.pub`)
 2. If not, generate one: `ssh-keygen -t ed25519 -C "your@email.com"` — accept the default path, set a passphrase.
 3. Copy the public key: `cat ~/.ssh/id_ed25519.pub` — copy the entire output.
-4. Add it in GitLab: go to `https://gitlab.com/-/user_settings/ssh_keys`, paste the key, and save.
-5. Test the connection: `ssh -T git@gitlab.com` — you should see "Welcome to GitLab, @username!"
+4. Add it in GitHub: go to `https://github.com/settings/keys`, click **New SSH key**, paste the key, and save.
+5. Test the connection: `ssh -T git@github.com` — you should see "Hi USERNAME! You've successfully authenticated, but GitHub does not provide shell access."
 
 Then fork and clone:
 
-1. Open the base WorkshopHub project URL the trainer shared (under `gitlab.com/thoughtworks-trainings`).
-2. Click **Fork** and create the fork under **your personal namespace** (not a shared group).
-3. Clone **your fork** (replace `YOUR_USERNAME` and the project path if different):
+1. Open the base WorkshopHub repository the trainer shared: `https://github.com/comatrix-1/workshophub-booking-main`.
+2. Click **Fork** and create the fork under **your personal account** (not a shared organization).
+3. Clone **your fork** (replace `YOUR_USERNAME` and the repository name if different):
 
 ```bash
-git clone "git@gitlab.com:YOUR_USERNAME/workshophub.git"
-cd workshophub
+git clone "git@github.com:YOUR_USERNAME/workshophub-booking-main.git"
+cd workshophub-booking-main
 ```
 
 Optional: keep the upstream base so you can pull trainer updates later:
 
 ```bash
-git remote add upstream git@gitlab.com:thoughtworks-trainings/workshophub.git
+git remote add upstream git@github.com:comatrix-1/workshophub-booking-main.git
 git remote -v
 ```
+
+Alternatively, with the GitHub CLI: `gh repo fork comatrix-1/workshophub-booking-main --clone`.
 
 Verify: `ls` should show `api/`, `app/`, `Makefile`, `README.md`.
 
@@ -121,8 +123,8 @@ Stop the dev server (`Ctrl+C`) after verifying.
 
 | Problem | Fix |
 |---------|-----|
-| `ssh -T git@gitlab.com` fails | Check your SSH key is added at `gitlab.com/-/user_settings/ssh_keys`; run `ssh-add ~/.ssh/id_ed25519` if the key is not loaded |
-| Cannot fork / cannot see base project | Ask the trainer to grant you Guest/Reporter access to the base repo |
+| `ssh -T git@github.com` fails | Check your SSH key is added at `github.com/settings/keys`; run `ssh-add ~/.ssh/id_ed25519` if the key is not loaded |
+| Cannot fork / cannot see base repository | Confirm the repo is public, or ask the trainer to grant you Read access to the base repo |
 | Cloned the base instead of your fork | Check `git remote -v` — `origin` should be under **your** username |
 | `pnpm: command not found` | Run `npm install -g pnpm` |
 | `make: command not found` | macOS: `xcode-select --install`; Windows: use Git Bash |
