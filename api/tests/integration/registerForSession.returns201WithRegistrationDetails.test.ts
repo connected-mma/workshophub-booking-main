@@ -50,5 +50,17 @@ describe('POST /api/training-sessions/:id/registrations', () => {
     expect(response.body.name).toBe('Ada Lovelace')
     expect(response.body.email).toBe('test-ada@example.com')
     expect(response.body.status).toBe('registered')
+    expect(new Date(response.body.createdAt).toISOString()).toBe(response.body.createdAt)
+
+    const row = await prisma.registration.findUnique({ where: { id: response.body.id } })
+    expect(row).toMatchObject({
+      sessionId: session.id,
+      name: 'Ada Lovelace',
+      email: 'test-ada@example.com',
+      status: 'registered',
+    })
+
+    const updated = await prisma.trainingSession.findUnique({ where: { id: session.id } })
+    expect(updated?.registered).toBe(1)
   })
 })
