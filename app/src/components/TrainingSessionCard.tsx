@@ -43,6 +43,7 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
   const [email, setEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   function resetForm() {
     setName('')
@@ -61,6 +62,7 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
     if (submitting) return
     setSubmitting(true)
     setFormError(null)
+    setSuccessMessage(null)
 
     try {
       const res = await fetch(`${API_BASE}/api/training-sessions/${session.id}/registrations`, {
@@ -73,6 +75,7 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
         setShowForm(false)
         setName('')
         setEmail('')
+        setSuccessMessage('You are registered for this session.')
         // The page refetches so every card shows the server-authoritative count.
         onRegistered()
         return
@@ -139,6 +142,11 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
       </div>
 
       <div className="session-card__registration">
+        {successMessage && (
+          <p className="session-card__success" role="status">
+            {successMessage}
+          </p>
+        )}
         {formError && (
           <p className="session-card__error" role="alert">
             {formError}
@@ -184,7 +192,10 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
             <button
               type="button"
               className="session-card__register"
-              onClick={() => setShowForm(true)}
+              onClick={() => {
+                setSuccessMessage(null)
+                setShowForm(true)
+              }}
             >
               Register
             </button>

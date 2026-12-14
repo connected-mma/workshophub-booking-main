@@ -94,80 +94,88 @@ describe('getSessionById', () => {
 })
 
 describe('createRegistration', () => {
+  type ServiceError = { status: number; error: string }
+
+  beforeEach(() => {
+    mockTransaction.mockImplementation((fn) =>
+      fn({
+        trainingSession: { updateMany: mockUpdateMany },
+        registration: { create: mockRegistrationCreate },
+      })
+    )
+  })
+
   it('creates a registration for a valid session with enough capacity', async () => {
     mockFindUnique.mockResolvedValue(mockSession)
     mockUpdateMany.mockResolvedValue({ count: 1 })
     mockRegistrationCreate.mockResolvedValue(mockRegistration)
-    mockTransaction.mockImplementation((fn) =>
-      fn({
-        trainingSession: {
-          updateMany: mockUpdateMany,
-        },
-        registration: {
-          create: mockRegistrationCreate,
-        },
-      })
-    )
 
     const result = await createRegistration(1, 'Test Attendee', 'test@example.com')
 
     expect(result).toEqual(mockRegistration)
     expect(mockFindUnique).toHaveBeenCalledWith({ where: { id: 1 } })
     expect(mockTransaction).toHaveBeenCalled()
+    expect(mockUpdateMany).toHaveBeenCalledWith({
+      where: { id: 1, registered: { lt: mockSession.capacity } },
+      data: { registered: { increment: 1 } },
+    })
   })
 
-  it('throws 400 error when name is empty', async () => {
-    try {
-      await createRegistration(1, '', 'test@example.com')
-    } catch (error) {
-      const err = error as { status: number; error: string }
-      expect(err.status).toBe(400)
-      expect(err.error).toBe('Name and email are required')
+  it('persists the trimmed name and email', async () => {
+    mockFindUnique.mockResolvedValue(mockSession)
+    mockUpdateMany.mockResolvedValue({ count: 1 })
+    mockRegistrationCreate.mockResolvedValue(mockRegistration)
+
+    await createRegistration(1, '  Test Attendee  ', '  test@example.com  ')
+
+    expect(mockRegistrationCreate).toHaveBeenCalledWith({
+      data: {
+        sessionId: 1,
+        name: 'Test Attendee',
+        email: 'test@example.com',
+        status: 'registered',
+      },
+    })
+  })
+
+  it.each([
+    ['name is empty', '', 'test@example.com', 'Name and email are required'],
+    ['email is empty', 'Test Attendee', '', 'Name and email are required'],
+    ['name is whitespace only', '   ', 'test@example.com', 'Name and email are required'],
+    ['email format is invalid', 'Test Attendee', 'invalid-email', 'Invalid email format'],
+  ])(
+    'rejects with 400 when %s, without touching the database',
+    async (_label, name, email, msg) => {
+      await expect(createRegistration(1, name, email)).rejects.toEqual({
+        status: 400,
+        error: msg,
+      } satisfies ServiceError)
+
+      expect(mockFindUnique).not.toHaveBeenCalled()
+      expect(mockTransaction).not.toHaveBeenCalled()
     }
-  })
+  )
 
-  it('throws 400 error when email is empty', async () => {
-    try {
-      await createRegistration(1, 'Test Attendee', '')
-    } catch (error) {
-      const err = error as { status: number; error: string }
-      expect(err.status).toBe(400)
-      expect(err.error).toBe('Name and email are required')
-    }
-  })
-
-  it('throws 400 error when email format is invalid', async () => {
-    try {
-      await createRegistration(1, 'Test Attendee', 'invalid-email')
-    } catch (error) {
-      const err = error as { status: number; error: string }
-      expect(err.status).toBe(400)
-      expect(err.error).toBe('Invalid email format')
-    }
-  })
-
-  it('throws 404 error when session does not exist', async () => {
+  it('rejects with 404 when the session does not exist', async () => {
     mockFindUnique.mockResolvedValue(null)
 
-    try {
-      await createRegistration(1, 'Test Attendee', 'test@example.com')
-    } catch (error) {
-      const err = error as { status: number; error: string }
-      expect(err.status).toBe(404)
-      expect(err.error).toBe('Training session not found')
-    }
+    await expect(createRegistration(1, 'Test Attendee', 'test@example.com')).rejects.toEqual({
+      status: 404,
+      error: 'Training session not found',
+    } satisfies ServiceError)
+
+    expect(mockTransaction).not.toHaveBeenCalled()
   })
 
-  it('throws 409 error when session is full', async () => {
+  it('rejects with 409 and creates no registration when the session is full', async () => {
     mockFindUnique.mockResolvedValue(mockSession)
     mockUpdateMany.mockResolvedValue({ count: 0 })
 
-    try {
-      await createRegistration(1, 'Test Attendee', 'test@example.com')
-    } catch (error) {
-      const err = error as { status: number; error: string }
-      expect(err.status).toBe(409)
-      expect(err.error).toBe('Training session is full')
-    }
+    await expect(createRegistration(1, 'Test Attendee', 'test@example.com')).rejects.toEqual({
+      status: 409,
+      error: 'Training session is full',
+    } satisfies ServiceError)
+
+    expect(mockRegistrationCreate).not.toHaveBeenCalled()
   })
 })
