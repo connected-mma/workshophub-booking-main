@@ -4,6 +4,7 @@ import {
   getAllSessions,
   getSessionById,
   createRegistration,
+  cancelRegistration,
 } from '../services/trainingSessionService'
 
 const router: IRouter = Router()
@@ -76,6 +77,28 @@ router.post('/:id/registrations', async (req: Request, res: Response) => {
     }
     console.error('Error creating registration:', error)
     res.status(500).json({ error: 'Failed to register for training session' })
+  }
+})
+
+router.delete('/:id/registrations/:registrationId', async (req: Request, res: Response) => {
+  const id = parseInt(req.params.id, 10)
+  const registrationId = parseInt(req.params.registrationId, 10)
+  if (isNaN(id) || isNaN(registrationId)) {
+    res.status(404).json({ error: 'Registration not found' })
+    return
+  }
+
+  try {
+    const result = await cancelRegistration(id, registrationId)
+    res.status(200).json(result)
+  } catch (error) {
+    const err = error as { status?: number; error?: string }
+    if (typeof err.status === 'number') {
+      res.status(err.status).json({ error: err.error })
+      return
+    }
+    console.error('Error cancelling registration:', error)
+    res.status(500).json({ error: 'Failed to cancel registration' })
   }
 })
 
