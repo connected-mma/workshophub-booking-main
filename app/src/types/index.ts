@@ -12,6 +12,19 @@ export interface TrainingSession {
   updatedAt: string
 }
 
+export interface RosterEntry {
+  id: number
+  name: string
+  email: string
+  status: 'confirmed' | 'waitlisted'
+  createdAt: string
+}
+
+export interface RegistrationRoster {
+  confirmed: RosterEntry[]
+  waitlisted: RosterEntry[]
+}
+
 export interface Registration {
   id: number
   sessionId: number

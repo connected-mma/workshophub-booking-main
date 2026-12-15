@@ -123,7 +123,7 @@ Notes:
 1. The `GET /:id/registrations` handler in `api/src/routes/training-sessions.ts` calls `getSessionRegistrations` in `api/src/services/trainingSessionService.ts`.
 2. `getSessionRegistrations` depends only on the shared Prisma client in `api/src/lib/prisma.ts`: `trainingSession.findUnique` then `registration.findMany`.
 3. `App.tsx` depends on `react-router-dom` (`BrowserRouter`, `Routes`, `Route`). `TrainingSessionCard` depends on `Link`. `SessionDetailPage` depends on `useParams` and the `/api/training-sessions` endpoints.
-4. Integration tests depend on `api/src/app` and the shared SQLite database. Unit tests mock `../../src/lib/prisma`.
+4. Integration tests depend on `api/src/app`, the shared SQLite database, and the fixture helper `api/tests/helpers/rosterFixtures.ts`. Unit tests mock `../../src/lib/prisma`.
 
 ### Layered Architecture
 1. Controller Layer (`routes/training-sessions.ts`): parses `:id` (non-numeric means 404), translates thrown `{ status, error }` objects to HTTP responses, and returns a generic 500 body for anything else. It holds no business rules and no Prisma calls.
@@ -156,12 +156,19 @@ Notes:
    - `catch`: if the error has a numeric `status`, respond with that status and `{ error }`; otherwise `console.error` and respond `500` with `{ error: 'Failed to fetch registrations' }`.
 3. Constraints: register next to the other `/:id` routes (above the `export default`); import only from the service; do not touch `/search` or the existing handlers.
 
+### Create Test Helper - `api/tests/helpers/rosterFixtures.ts`
+1. Responsibility: shared fixture setup and teardown for the roster integration tests.
+2. Methods:
+   - `createTempSession()`: creates a throwaway `TrainingSession` through Prisma (title "WH-6 Roster Test Session", capacity 10, `registered` 0, a date in 2030) and returns it.
+   - `deleteSessions(ids: number[])`: deletes those sessions with `deleteMany`. Their registrations are removed by the cascading foreign key.
+3. Constraints: no `any`; never touches the seeded sessions.
+
 ### Create Integration Tests - `api/tests/integration/`
-Follow the setup/teardown pattern of `registerForSession.returns201WithRegistrationDetails.test.ts`. Each file creates its own session and rows with Prisma and removes them afterward.
+Follow the setup/teardown pattern of `registerForSession.returns201WithRegistrationDetails.test.ts`. Each file that needs data creates its own session with `createTempSession()`, adds rows with Prisma, and removes the session in `afterAll` with `deleteSessions`. The 404 file needs no fixture.
 1. `getRegistrations.returns200WithConfirmedAndWaitlisted.test.ts`: session with two `registered`, one `waitlisted` row → `200`, body has `confirmed` (length 2) and `waitlisted` (length 1).
 2. `getRegistrations.excludesCancelled.test.ts`: add a `cancelled` row → it appears in neither array.
 3. `getRegistrations.returns404ForUnknownSession.test.ts`: `/api/training-sessions/999999/registrations` → `404`, and a non-numeric id → `404`.
-4. `getRegistrations.includesRequiredFields.test.ts`: each entry has `id`, `name`, `email`, `status`, `createdAt`; confirmed entries have status `confirmed`, waitlisted entries have status `waitlisted`; no `sessionId` leak is required.
+4. `getRegistrations.includesRequiredFields.test.ts`: each entry has `id`, `name`, `email`, `status`, `createdAt`; confirmed entries have status `confirmed`, waitlisted entries have status `waitlisted`; entries contain exactly those five fields (no `sessionId`).
 5. `getRegistrations.ordersOldestFirst.test.ts`: rows with distinct `createdAt` come back oldest first within each array.
 6. `getRegistrations.returnsEmptyArraysWhenNone.test.ts`: session with no rows → `200` with `{ confirmed: [], waitlisted: [] }`.
 
@@ -169,26 +176,26 @@ Follow the setup/teardown pattern of `registerForSession.returns201WithRegistrat
 1. Add tests for `getSessionRegistrations` with a mocked Prisma: 404 object thrown when the session is missing (the test must fail if nothing is thrown), status normalisation of `registered` to `confirmed`, grouping, and that the `findMany` query filters out cancelled statuses.
 
 ### Add Dependency - `react-router-dom`
-1. Run `pnpm add react-router-dom@^6` in `app/`, which updates `app/package.json` and `pnpm-lock.yaml`. This needs the user's approval before the install.
+1. Run `pnpm add react-router-dom@^6` in `app/`, which updates `app/package.json` and `pnpm-lock.yaml`. Approved by the user and installed as `^6.30.6`.
 
 ### Update Types - `app/src/types/index.ts`
 1. Add `RosterEntry` (`id`, `name`, `email`, `status: 'confirmed' | 'waitlisted'`, `createdAt: string`) and `RegistrationRoster` (`confirmed: RosterEntry[]`, `waitlisted: RosterEntry[]`).
 
-### Update Component - `app/src/App.tsx` (and `main.tsx` if the router wraps there)
-1. Wrap the app in `BrowserRouter`. Keep the header. Render `Routes` with `/` → `TrainingSessionsPage` and `/sessions/:id` → `SessionDetailPage`. Add a header link back to `/`.
+### Update Component - `app/src/App.tsx`
+1. Wrap the app in `BrowserRouter` inside `App.tsx` (`main.tsx` is unchanged). Keep the header, and make the "WorkshopHub" heading a `Link` back to `/`. Render `Routes` with `/` → `TrainingSessionsPage` and `/sessions/:id` → `SessionDetailPage`.
 
 ### Update Component - `app/src/components/TrainingSessionCard.tsx`
-1. Make the title a `Link` to `/sessions/${session.id}` (with a modest style in `TrainingSessionCard.css`). Do not wrap the card or change the registration form, success or error behaviour.
+1. Make the title a `Link` to `/sessions/${session.id}` with the class `session-card__title-link`, styled in `TrainingSessionCard.css` with a primary-colour, underlined hover state. Do not wrap the card or change the registration form, success or error behaviour.
 
 ### Create Page - `app/src/pages/SessionDetailPage.tsx` and `SessionDetailPage.css`
 1. Responsibility: show session info and the roster.
 2. State: `session: TrainingSession | null`, `roster: RegistrationRoster | null`, `loading`, `error`, `notFound`.
 3. Logic:
-   - Read `id` from `useParams`. On mount, fetch the session and the roster in parallel with `API_BASE` (same `VITE_API_URL` constant as the other components).
-   - A `404` from either request sets `notFound` and renders "Training session not found." with a link back to the list. Other non-OK responses or network errors set `error` and render the "Failed to load" state.
+   - Read `id` from `useParams`. On mount, fetch the session and the roster in parallel with `Promise.all` and `API_BASE` (same `VITE_API_URL` constant as the other components).
+   - A `404` from either request sets `notFound` and renders "Training session not found." with a "Back to all sessions" link. Other non-OK responses or network errors set `error` and render "Failed to load this training session." with the same link.
    - While loading, render "Loading session..."
-   - Render the session header (title, date, time, location, delivery mode, description), then `<h3>Registrations</h3>`.
-   - If both arrays are empty, render "No registrations yet". Otherwise render **Confirmed (N)** and **Waitlist (N)** subsections, each a list whose entries show name, email and the registration date (`createdAt` formatted with the same `en-SG` style as the cards). An empty subsection shows "None".
+   - Render a back link, then the session header (title, description, and a definition list with date, time, location and delivery mode), then `<h3>Registrations</h3>`.
+   - If both arrays are empty, render "No registrations yet". Otherwise render **Confirmed (N)** and **Waitlist (N)** subsections, each a list whose entries show name, email and "Registered <date>" (`createdAt` formatted with the same `en-SG` style as the cards). An empty subsection shows "None".
 4. Constraints: no `any`; effects clean up with an `ignore` flag so an unmounted page never sets state; reuse the existing `page-state` classes.
 
 ### Verify Manually - UI acceptance criteria
@@ -205,6 +212,7 @@ Follow the setup/teardown pattern of `registerForSession.returns201WithRegistrat
 4. Data Validation: parse `:id` with `parseInt(..., 10)` and reject `NaN` before any DB access. Query only on typed values; never interpolate input into SQL.
 5. Logging: `console.error` with a short context string for unexpected route failures, as in the existing handlers. Never log attendee emails.
 6. Documentation Standards: comments explain non-obvious decisions only (the `registered` → `confirmed` alias, the 404 for a non-numeric id, the oldest-first order that WH-5 relies on). No `any` or `as any`; no disabled lint rules; no skipped tests. Follow the existing Prettier formatting (no semicolons, single quotes).
+7. Test Fixtures: shared fixture helpers live in `api/tests/helpers/`. Every test removes the sessions it creates, and the seeded sessions are never mutated.
 
 ## Safeguards
 

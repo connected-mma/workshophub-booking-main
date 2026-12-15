@@ -4,6 +4,7 @@ import {
   getAllSessions,
   getSessionById,
   createRegistration,
+  getSessionRegistrations,
 } from '../services/trainingSessionService'
 
 const router: IRouter = Router()
@@ -76,6 +77,28 @@ router.post('/:id/registrations', async (req: Request, res: Response) => {
     }
     console.error('Error creating registration:', error)
     res.status(500).json({ error: 'Failed to register for training session' })
+  }
+})
+
+// Non-numeric id is 404 here, matching POST /:id/registrations (not GET /:id's 400).
+router.get('/:id/registrations', async (req: Request, res: Response) => {
+  const id = parseInt(req.params.id, 10)
+  if (isNaN(id)) {
+    res.status(404).json({ error: 'Training session not found' })
+    return
+  }
+
+  try {
+    const roster = await getSessionRegistrations(id)
+    res.status(200).json(roster)
+  } catch (error) {
+    const err = error as { status?: number; error?: string }
+    if (typeof err.status === 'number') {
+      res.status(err.status).json({ error: err.error })
+      return
+    }
+    console.error('Error fetching registrations:', error)
+    res.status(500).json({ error: 'Failed to fetch registrations' })
   }
 })
 

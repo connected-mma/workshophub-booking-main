@@ -1,0 +1,87 @@
+.session-detail {
+  padding: 0 1rem;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.session-detail__back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  color: var(--color-primary);
+  font-size: 0.9rem;
+}
+
+.session-detail__title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.session-detail__description {
+  color: var(--color-text-muted);
+  margin: 0 0 1rem;
+}
+
+.session-detail__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+}
+
+.session-detail__meta dd {
+  margin: 0;
+}
+
+.session-detail__registrations-heading {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.roster-group {
+  margin-bottom: 1.25rem;
+}
+
+.roster-group__title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.roster-group__empty {
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.roster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.roster-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0.9rem;
+}
+
+.roster-list__item + .roster-list__item {
+  border-top: 1px solid var(--color-border);
+}
+
+.roster-list__name {
+  font-weight: 500;
+}
+
+.roster-list__email,
+.roster-list__date {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
