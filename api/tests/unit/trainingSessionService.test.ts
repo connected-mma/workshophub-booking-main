@@ -3,6 +3,7 @@ import {
   getSessionById,
   createRegistration,
   getSessionRegistrations,
+  cancelRegistration,
 } from '../../src/services/trainingSessionService'
 import prisma from '../../src/lib/prisma'
 
@@ -17,6 +18,8 @@ jest.mock('../../src/lib/prisma', () => ({
     registration: {
       create: jest.fn(),
       findMany: jest.fn(),
+      updateMany: jest.fn(),
+      findFirst: jest.fn(),
     },
     $transaction: jest.fn(),
   },
@@ -27,6 +30,8 @@ const mockFindUnique = prisma.trainingSession.findUnique as jest.Mock
 const mockUpdateMany = prisma.trainingSession.updateMany as jest.Mock
 const mockRegistrationCreate = prisma.registration.create as jest.Mock
 const mockRegistrationFindMany = prisma.registration.findMany as jest.Mock
+const mockRegistrationUpdateMany = prisma.registration.updateMany as jest.Mock
+const mockRegistrationFindFirst = prisma.registration.findFirst as jest.Mock
 const mockTransaction = prisma.$transaction as jest.Mock
 
 const mockSession = {
@@ -246,5 +251,71 @@ describe('getSessionRegistrations', () => {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true, email: true, status: true, createdAt: true },
     })
+  })
+})
+
+describe('cancelRegistration', () => {
+  type ServiceError = { status: number; error: string }
+
+  beforeEach(() => {
+    mockTransaction.mockImplementation((fn) =>
+      fn({
+        trainingSession: { updateMany: mockUpdateMany },
+        registration: {
+          updateMany: mockRegistrationUpdateMany,
+          findFirst: mockRegistrationFindFirst,
+        },
+      })
+    )
+  })
+
+  it('cancels a registered registration and releases one seat', async () => {
+    mockRegistrationUpdateMany.mockResolvedValue({ count: 1 })
+    mockUpdateMany.mockResolvedValue({ count: 1 })
+
+    const result = await cancelRegistration(1, 7)
+
+    expect(result).toEqual({ status: 'cancelled' })
+    expect(mockRegistrationUpdateMany).toHaveBeenCalledWith({
+      where: { id: 7, sessionId: 1, status: 'registered' },
+      data: { status: 'cancelled' },
+    })
+    expect(mockUpdateMany).toHaveBeenCalledWith({
+      where: { id: 1, registered: { gt: 0 } },
+      data: { registered: { decrement: 1 } },
+    })
+    expect(mockRegistrationFindFirst).not.toHaveBeenCalled()
+  })
+
+  it('rejects with 404 when no registration matches the session and id', async () => {
+    mockRegistrationUpdateMany.mockResolvedValue({ count: 0 })
+    mockRegistrationFindFirst.mockResolvedValue(null)
+
+    await expect(cancelRegistration(1, 7)).rejects.toEqual({
+      status: 404,
+      error: 'Registration not found',
+    } satisfies ServiceError)
+
+    expect(mockRegistrationFindFirst).toHaveBeenCalledWith({ where: { id: 7, sessionId: 1 } })
+    expect(mockUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it('rejects with 409 and releases no seat when the registration is already cancelled', async () => {
+    mockRegistrationUpdateMany.mockResolvedValue({ count: 0 })
+    mockRegistrationFindFirst.mockResolvedValue({ ...mockRegistration, status: 'cancelled' })
+
+    await expect(cancelRegistration(1, 1)).rejects.toEqual({
+      status: 409,
+      error: 'Registration already cancelled',
+    } satisfies ServiceError)
+
+    expect(mockUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it('aborts when the counter cannot be decremented', async () => {
+    mockRegistrationUpdateMany.mockResolvedValue({ count: 1 })
+    mockUpdateMany.mockResolvedValue({ count: 0 })
+
+    await expect(cancelRegistration(1, 1)).rejects.toThrow('Registered counter out of sync')
   })
 })

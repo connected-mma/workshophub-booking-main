@@ -150,6 +150,26 @@
   background: var(--color-bg);
 }
 
+.session-card__cancel-registration {
+  background: transparent;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.session-card__cancel-registration:hover:not(:disabled) {
+  background: var(--color-bg);
+}
+
+.session-card__cancel-registration:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .session-card__form {
   display: flex;
   flex-direction: column;

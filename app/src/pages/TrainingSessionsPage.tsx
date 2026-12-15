@@ -58,7 +58,7 @@ function TrainingSessionsPage() {
           <TrainingSessionCard
             key={session.id}
             session={session}
-            onRegistered={() => fetchSessions(false)}
+            onRegistrationChange={() => fetchSessions(false)}
           />
         ))}
       </div>
