@@ -1,12 +1,44 @@
 import { useState, type FormEvent } from 'react'
-import type { TrainingSession } from '../types'
+import type { Registration, TrainingSession } from '../types'
 import './TrainingSessionCard.css'
 
 const API_BASE = import.meta.env.VITE_API_URL || ''
 
 interface Props {
   session: TrainingSession
-  onRegistered: () => void
+  onRegistrationChange: () => void
+}
+
+// The API has no "my registrations" lookup, so the browser remembers the id it was given.
+// Storage is optional: any failure (private mode, quota) just means "no id remembered".
+function storageKey(sessionId: number): string {
+  return `workshophub:registration:${sessionId}`
+}
+
+function readStoredRegistrationId(sessionId: number): number | null {
+  try {
+    const raw = window.localStorage.getItem(storageKey(sessionId))
+    const id = raw === null ? NaN : Number(raw)
+    return Number.isInteger(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
+function storeRegistrationId(sessionId: number, id: number): void {
+  try {
+    window.localStorage.setItem(storageKey(sessionId), String(id))
+  } catch {
+    // Storage unavailable: the registration still succeeded.
+  }
+}
+
+function clearStoredRegistrationId(sessionId: number): void {
+  try {
+    window.localStorage.removeItem(storageKey(sessionId))
+  } catch {
+    // Nothing to clear.
+  }
 }
 
 function formatDate(dateStr: string): string {
@@ -34,7 +66,7 @@ function deliveryModeLabel(mode: string): string {
   return labels[mode] ?? mode
 }
 
-function TrainingSessionCard({ session, onRegistered }: Props) {
+function TrainingSessionCard({ session, onRegistrationChange }: Props) {
   const spotsLeft = session.capacity - session.registered
   const isFull = spotsLeft <= 0
 
@@ -44,6 +76,10 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [registrationId, setRegistrationId] = useState<number | null>(() =>
+    readStoredRegistrationId(session.id)
+  )
+  const [cancelling, setCancelling] = useState(false)
 
   function resetForm() {
     setName('')
@@ -76,8 +112,18 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
         setName('')
         setEmail('')
         setSuccessMessage('You are registered for this session.')
+        // A body we cannot read must not turn a successful registration into an error.
+        try {
+          const created = (await res.json()) as Partial<Registration>
+          if (typeof created.id === 'number') {
+            storeRegistrationId(session.id, created.id)
+            setRegistrationId(created.id)
+          }
+        } catch {
+          // No id to remember; the employee just won't see Cancel Registration.
+        }
         // The page refetches so every card shows the server-authoritative count.
-        onRegistered()
+        onRegistrationChange()
         return
       }
 
@@ -99,6 +145,52 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
       setFormError('Something went wrong. Please try again.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function handleCancelRegistration() {
+    if (cancelling || registrationId === null) return
+    if (
+      !window.confirm(`Are you sure you want to cancel your registration for ${session.title}?`)
+    ) {
+      return
+    }
+    setCancelling(true)
+    setFormError(null)
+    setSuccessMessage(null)
+
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/training-sessions/${session.id}/registrations/${registrationId}`,
+        { method: 'DELETE' }
+      )
+
+      if (res.ok) {
+        clearStoredRegistrationId(session.id)
+        setRegistrationId(null)
+        setSuccessMessage('Your registration has been cancelled')
+        onRegistrationChange()
+        return
+      }
+
+      // 404 / 409 mean the remembered id is stale or already used, so stop offering it.
+      if (res.status === 404 || res.status === 409) {
+        clearStoredRegistrationId(session.id)
+        setRegistrationId(null)
+        setFormError(
+          res.status === 404
+            ? 'This registration no longer exists.'
+            : 'This registration was already cancelled.'
+        )
+        onRegistrationChange()
+        return
+      }
+
+      setFormError('Something went wrong. Please try again.')
+    } catch {
+      setFormError('Something went wrong. Please try again.')
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -151,6 +243,16 @@ function TrainingSessionCard({ session, onRegistered }: Props) {
           <p className="session-card__error" role="alert">
             {formError}
           </p>
+        )}
+        {registrationId !== null && (
+          <button
+            type="button"
+            className="session-card__cancel-registration"
+            onClick={handleCancelRegistration}
+            disabled={cancelling}
+          >
+            {cancelling ? 'Cancelling...' : 'Cancel Registration'}
+          </button>
         )}
         {!isFull &&
           (showForm ? (
