@@ -4,7 +4,9 @@ import prisma from '../../src/lib/prisma'
 
 // Isolation: every test that creates a registration deletes it afterwards and
 // restores any session counter it changed, so the shared dev DB is left as found.
-const TEST_EMAIL_PREFIX = 'test-'
+// The prefix is unique to this file: other integration files run in parallel against the same
+// database and use `test-` emails of their own, so a broader prefix would delete their rows.
+const TEST_EMAIL_PREFIX = 'test-sessions-'
 
 afterEach(async () => {
   await prisma.registration.deleteMany({
@@ -88,13 +90,13 @@ describe('POST /api/training-sessions/:id/registrations', () => {
     const session = await getNonFullSession()
     const response = await request(app)
       .post(`/api/training-sessions/${session.id}/registrations`)
-      .send({ name: 'Test Attendee', email: 'test-attendee@example.com' })
+      .send({ name: 'Test Attendee', email: 'test-sessions-attendee@example.com' })
 
     expect(response.status).toBe(201)
     expect(response.body).toMatchObject({
       sessionId: session.id,
       name: 'Test Attendee',
-      email: 'test-attendee@example.com',
+      email: 'test-sessions-attendee@example.com',
       status: 'registered',
     })
     expect(response.body.id).toBeDefined()
@@ -107,7 +109,7 @@ describe('POST /api/training-sessions/:id/registrations', () => {
 
     const postResponse = await request(app)
       .post(`/api/training-sessions/${session.id}/registrations`)
-      .send({ name: 'Test Attendee', email: 'test-counter@example.com' })
+      .send({ name: 'Test Attendee', email: 'test-sessions-counter@example.com' })
     expect(postResponse.status).toBe(201)
 
     const afterResponse = await request(app).get(`/api/training-sessions/${session.id}`)
@@ -135,7 +137,7 @@ describe('POST /api/training-sessions/:id/registrations', () => {
     const session = await getNonFullSession()
     const response = await request(app)
       .post(`/api/training-sessions/${session.id}/registrations`)
-      .send({ name: '   ', email: 'test-whitespace@example.com' })
+      .send({ name: '   ', email: 'test-sessions-whitespace@example.com' })
 
     expect(response.status).toBe(400)
     expect(response.body.error).toBeDefined()
@@ -154,7 +156,7 @@ describe('POST /api/training-sessions/:id/registrations', () => {
   it('returns 404 for non-numeric id', async () => {
     const response = await request(app)
       .post('/api/training-sessions/abc/registrations')
-      .send({ name: 'Test Attendee', email: 'test-attendee@example.com' })
+      .send({ name: 'Test Attendee', email: 'test-sessions-attendee@example.com' })
 
     expect(response.status).toBe(404)
     expect(response.body.error).toBeDefined()
@@ -163,7 +165,7 @@ describe('POST /api/training-sessions/:id/registrations', () => {
   it('returns 404 for unknown session id', async () => {
     const response = await request(app)
       .post('/api/training-sessions/999999/registrations')
-      .send({ name: 'Test Attendee', email: 'test-attendee@example.com' })
+      .send({ name: 'Test Attendee', email: 'test-sessions-attendee@example.com' })
 
     expect(response.status).toBe(404)
     expect(response.body.error).toBeDefined()
@@ -175,7 +177,7 @@ describe('POST /api/training-sessions/:id/registrations', () => {
 
     const response = await request(app)
       .post(`/api/training-sessions/${session.id}/registrations`)
-      .send({ name: 'Test Attendee', email: 'test-full@example.com' })
+      .send({ name: 'Test Attendee', email: 'test-sessions-full@example.com' })
 
     expect(response.status).toBe(409)
     expect(response.body.error).toBeDefined()
