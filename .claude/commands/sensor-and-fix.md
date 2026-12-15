@@ -1,5 +1,5 @@
 ---
-description: Run all sensors (REASONS lint, branch name, test, lint, format), then fix failures until everything is green
+description: Run all sensors (REASONS lint, branch name, no raw SQL, test, lint, format), then fix failures until everything is green
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 ---
 
@@ -12,7 +12,7 @@ Sensors are the source of truth. Do not trust your own belief that something wor
 
 1. Read the root `package.json`, plus `api/package.json` and `app/package.json` if they exist,
    and note the real script names for test, lint, format-check and typecheck.
-2. Confirm which of these exist: `scripts/reasons-lint.sh`, `scripts/branch-name-check.sh`.
+2. Confirm which of these exist: `scripts/reasons-lint.sh`, `scripts/branch-name-check.sh`, `scripts/no-raw-sql.sh`.
 3. If a sensor is missing, say so in the report. Do not invent a replacement.
 
 ## Step 1: Run the sensors (same ones the pre-push hook and CI run)
@@ -21,10 +21,11 @@ Run them in this order. Run all of them even if an early one fails, so you see t
 
 1. `bash scripts/branch-name-check.sh`: branch naming (`feature/wh-*`)
 2. `bash scripts/reasons-lint.sh`: REASONS canvas completeness
-3. Format check (e.g. `pnpm format:check` or `pnpm prettier --check .`)
-4. Lint (e.g. `pnpm lint`)
-5. Typecheck, if the project has one (e.g. `pnpm typecheck` or `tsc --noEmit`)
-6. Tests (e.g. `pnpm test`)
+3. `bash scripts/no-raw-sql.sh`: blocks raw SQL calls (`$queryRaw`, `$executeRaw`, `*Unsafe`, `Prisma.sql`) in `api/src`
+4. Format check (e.g. `pnpm format:check` or `pnpm prettier --check .`)
+5. Lint (e.g. `pnpm lint`)
+6. Typecheck, if the project has one (e.g. `pnpm typecheck` or `tsc --noEmit`)
+7. Tests (e.g. `pnpm test`)
 
 Use the script names you found in Step 0. Capture the exit code and output of each.
 
@@ -41,6 +42,9 @@ Fix by sensor type:
 - **reasons-lint**: open the REASONS canvas (`spdd/prompt/*Canvas.md` or `prompt/REASONS-*.md`)
   and fill in the missing section(s) from the context already in the canvas and the Jira ACs.
   Don't make up requirements. If information is missing, ask the human.
+- **no-raw-sql**: replace the raw SQL with Prisma's typed client API (`findMany`, `where`/`contains`, etc.)
+  in `api/src/services/`, keeping routes free of direct Prisma calls. Never bypass the script or
+  rename Prisma calls to dodge the pattern. If a raw query is truly unavoidable, stop and ask the human.
 - **Branch name**: do NOT rename or push anything yourself. Tell the human the correct name and the
   command to rename it (`git branch -m <new-name>`).
 
